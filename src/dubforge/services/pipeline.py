@@ -3,8 +3,10 @@ from tempfile import TemporaryDirectory
 import logging
 import os
 import wave
+from threading import local
+from typing import Callable
 from ..config import DubConfig, validate_paths
-from ..errors import MediaError, ProviderError
+from ..errors import MediaError, ProviderError, ValidationError
 from ..models import Caption, DubResult
 from ..media.runner import CommandRunner
 from ..media.probe import probe
@@ -13,18 +15,35 @@ from ..media.video import mux_video
 from ..providers.base import Providers
 from ..storage.jobs import JobStore
 from .segments import plan_segments
+from .parallel import ordered_map
 
 log = logging.getLogger(__name__)
 
 class DubbingPipeline:
-    def __init__(self, providers: Providers, config: DubConfig, store: JobStore | None = None):
+    def __init__(
+        self,
+        providers: Providers,
+        config: DubConfig,
+        store: JobStore | None = None,
+        *,
+        provider_factory: Callable[[], Providers] | None = None,
+    ):
         self.providers = providers
         self.config = config
         self.store = store
+        self.provider_factory = provider_factory
 
     def run(self, source: Path, output: Path) -> DubResult:
         config = self.config
         config.validate()
+
+        if (
+            config.workers > 1
+            and self.provider_factory is None
+        ):
+            raise ValidationError(
+                "Parallel execution requires a provider factory"
+            )
         validate_paths(source, output, config.overwrite)
         job = self.store.start(config.source_lang, config.target_lang) if self.store else None
         stage = "probe"
@@ -43,33 +62,142 @@ class DubbingPipeline:
             parts = []
             with TemporaryDirectory(prefix="dubforge-", dir=output.parent) as tmp:
                 work = Path(tmp)
-                for seg in plan_segments(info.duration, config.segment_seconds):
-                    update(f"segment:{seg.index}:extract")
+                segments = plan_segments(
+                    info.duration,
+                    config.segment_seconds,
+                )
+
+                def process_segment(
+                    seg, providers, notify
+                ):
+                    worker_runner = CommandRunner(
+                        config.media_timeout
+                    )
+
+                    notify(f"segment:{seg.index}:extract")
+
                     raw = work / f"raw-{seg.index}.wav"
                     fitted = work / f"fit-{seg.index}.wav"
-                    # Round absolute boundaries to avoid cumulative sample drift.
-                    frames = round(seg.end * RATE) - round(seg.start * RATE)
+
+                    frames = (
+                        round(seg.end * RATE)
+                        - round(seg.start * RATE)
+                    )
+
                     if frames <= 0:
-                        continue
-                    extract_segment(source, seg, raw, runner)
-                    update(f"segment:{seg.index}:transcribe")
-                    text = self.providers.transcriber.transcribe(raw, config.source_lang).strip()
+                        return None
+
+                    extract_segment(
+                        source, seg, raw, worker_runner
+                    )
+
+                    notify(
+                        f"segment:{seg.index}:transcribe"
+                    )
+
+                    text = providers.transcriber.transcribe(
+                        raw, config.source_lang
+                    ).strip()
+
                     translated = ""
+
                     if text:
-                        update(f"segment:{seg.index}:translate")
-                        translated = self.providers.translator.translate(text, config.source_lang, config.target_lang).strip()
+                        notify(
+                            f"segment:{seg.index}:translate"
+                        )
+
+                        translated = providers.translator.translate(
+                            text,
+                            config.source_lang,
+                            config.target_lang,
+                        ).strip()
+
                         if not translated:
-                            raise ProviderError("Translation returned empty text")
-                        update(f"segment:{seg.index}:synthesize")
+                            raise ProviderError(
+                                "Translation returned empty text"
+                            )
+
+                        notify(
+                            f"segment:{seg.index}:synthesize"
+                        )
+
                         speech = work / f"speech-{seg.index}.mp3"
-                        self.providers.synthesizer.synthesize(translated, config.target_lang, speech)
-                        fit_audio(speech, fitted, seg.duration, runner, frames=frames)
+
+                        providers.synthesizer.synthesize(
+                            translated,
+                            config.target_lang,
+                            speech,
+                        )
+
+                        fit_audio(
+                            speech,
+                            fitted,
+                            seg.duration,
+                            worker_runner,
+                            frames=frames,
+                        )
+
                     else:
                         with wave.open(str(fitted), "wb") as wav:
-                            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(RATE)
+                            wav.setnchannels(1)
+                            wav.setsampwidth(2)
+                            wav.setframerate(RATE)
                             wav.writeframes(b"\0\0" * frames)
-                    captions.append(Caption(seg, text, translated))
-                    parts.append(fitted)
+
+                    return (
+                        Caption(seg, text, translated),
+                        fitted,
+                    )
+
+                if config.workers == 1:
+                    results = [
+                        process_segment(
+                            seg, self.providers, update
+                        )
+                        for seg in segments
+                    ]
+
+                else:
+                    update("segments:parallel")
+                    worker_state = local()
+
+                    def notify_worker(value):
+                        log.info("Stage: %s", value)
+
+                    def worker(seg):
+                        try:
+                            if not hasattr(
+                                worker_state, "providers"
+                            ):
+                                worker_state.providers = (
+                                    self.provider_factory()
+                                )
+
+                            return process_segment(
+                                seg,
+                                worker_state.providers,
+                                notify_worker,
+                            )
+
+                        except Exception:
+                            log.exception(
+                                "Segment %s failed",
+                                seg.index,
+                            )
+                            raise
+
+                    results = ordered_map(
+                        worker,
+                        segments,
+                        workers=config.workers,
+                    )
+
+                for item in results:
+                    if item is not None:
+                        caption, fitted = item
+                        captions.append(caption)
+                        parts.append(fitted)
+
                 if not parts:
                     raise MediaError("No audio segments produced")
                 update("mux")

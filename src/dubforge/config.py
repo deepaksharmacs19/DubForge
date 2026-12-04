@@ -11,8 +11,10 @@ class DubConfig:
     segment_seconds: float = 25.0
     media_timeout: float = 300.0
     overwrite: bool = False
+    workers: int = 1
 
     def validate(self):
+        validate_workers(self.workers)
         for lang in (self.source_lang, self.target_lang):
             if not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", lang):
                 raise ValidationError(f"Invalid language tag: {lang}")
@@ -20,6 +22,13 @@ class DubConfig:
             raise ValidationError("segment_seconds must be between 1 and 60")
         if not math.isfinite(self.media_timeout) or self.media_timeout <= 0:
             raise ValidationError("media_timeout must be positive and finite")
+
+def validate_workers(workers: int):
+    if type(workers) is not int or not 1 <= workers <= 8:
+        raise ValidationError(
+            "workers must be an integer between 1 and 8"
+        )
+
 
 def validate_paths(source: Path, output: Path, overwrite: bool = False):
     if not source.is_file() or source.suffix.lower() not in {".mp4", ".avi", ".mov", ".mkv", ".webm"}:
