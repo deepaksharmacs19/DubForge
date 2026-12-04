@@ -5,6 +5,7 @@ from .runner import CommandRunner
 from .probe import probe
 from ..models import Segment
 from ..errors import MediaError
+from ..config import validate_max_speech_rate
 
 RATE = 24000
 
@@ -27,10 +28,38 @@ def tempo_filters(ratio: float) -> list[str]:
         filters.append(f"atempo={ratio:.9f}")
     return filters
 
-def fit_audio(source: Path, output: Path, duration: float, runner: CommandRunner, *, frames: int | None = None):
+def fit_audio(
+    source: Path,
+    output: Path,
+    duration: float,
+    runner: CommandRunner,
+    *,
+    frames: int | None = None,
+    max_speech_rate: float | None = None,
+):
+    validate_max_speech_rate(max_speech_rate)
+
+    if not math.isfinite(duration) or duration <= 0:
+        raise MediaError(
+            "Audio target duration must be positive and finite"
+        )
+
     actual = probe(source, runner).duration
-    # Do not slow short speech; pad with silence. Accelerate long speech without pitch shift.
-    filters = tempo_filters(max(1, actual / duration))
+    required_rate = max(1.0, actual / duration)
+
+    if (
+        max_speech_rate is not None
+        and required_rate > max_speech_rate
+    ):
+        raise MediaError(
+            f"Speech requires {required_rate:.3f}x speed, "
+            f"exceeding configured limit "
+            f"{max_speech_rate:.3f}x "
+            f"({actual:.3f}s speech for "
+            f"{duration:.3f}s segment)"
+        )
+
+    filters = tempo_filters(required_rate)
     count = frames if frames is not None else round(duration * RATE)
     filters += ["apad", f"atrim=end_sample={count}"]
     runner.run("ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source.resolve()),

@@ -63,7 +63,11 @@ class DubbingPipeline:
                         update(f"segment:{seg.index}:synthesize")
                         speech = work / f"speech-{seg.index}.mp3"
                         self.providers.synthesizer.synthesize(translated, config.target_lang, speech)
-                        fit_audio(speech, fitted, seg.duration, runner, frames=frames)
+                        fit_audio(
+                            speech, fitted, seg.duration, runner,
+                            frames=frames,
+                            max_speech_rate=config.max_speech_rate,
+                        )
                     else:
                         with wave.open(str(fitted), "wb") as wav:
                             wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(RATE)

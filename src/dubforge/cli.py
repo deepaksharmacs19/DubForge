@@ -30,6 +30,12 @@ def parser():
     dub.add_argument("--db", type=Path, help="Optional SQLite job history")
     dub.add_argument("--subtitles", type=Path, help="Write translated SRT sidecar")
     dub.add_argument("--overwrite", action="store_true")
+    dub.add_argument(
+        "--max-speech-rate",
+        type=float,
+        default=None,
+        help="Maximum allowed speech acceleration, at least 1.0",
+    )
     jobs = sub.add_parser("jobs", help="List recent jobs as JSON")
     jobs.add_argument("--db", type=Path, required=True)
     jobs.add_argument("--limit", type=int, default=20)
@@ -58,7 +64,7 @@ def main(argv=None):
             if args.provider == "demo":
                 print("DEMO: canned text and generated tone, not real dubbing", file=sys.stderr)
             store = JobStore(args.db) if args.db else None
-            config = DubConfig(args.source_lang, args.target_lang, args.segment_seconds, args.media_timeout, args.overwrite)
+            config = DubConfig(args.source_lang, args.target_lang, args.segment_seconds, args.media_timeout, args.overwrite, max_speech_rate=args.max_speech_rate)
             result = DubbingPipeline(get_providers(args.provider), config, store).run(args.video, args.output)
             if args.subtitles:
                 with args.subtitles.open("w" if args.overwrite else "x", encoding="utf-8") as handle:
