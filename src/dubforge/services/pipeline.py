@@ -1,7 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import logging
-import os
 import wave
 from ..config import DubConfig, validate_paths
 from ..errors import MediaError, ProviderError
@@ -13,6 +12,7 @@ from ..media.video import mux_video
 from ..providers.base import Providers
 from ..storage.jobs import JobStore
 from .segments import plan_segments
+from .publication import publish_output
 
 log = logging.getLogger(__name__)
 
@@ -77,11 +77,11 @@ class DubbingPipeline:
                 concatenate(parts, track)
                 rendered = work / "render.mp4"
                 mux_video(source, track, rendered, info.duration, runner)
-                # Recheck before publishing; no-overwrite uses an atomic hard link.
-                if config.overwrite:
-                    os.replace(rendered, output)
-                else:
-                    os.link(rendered, output)
+                publish_output(
+                    rendered,
+                    output,
+                    overwrite=config.overwrite,
+                )
             if self.store and job:
                 self.store.update(job, "complete", "succeeded")
             return DubResult(output, info.duration, tuple(captions), job)
