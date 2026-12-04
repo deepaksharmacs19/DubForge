@@ -1,0 +1,14 @@
+
+# Python and IDE generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+build/
+dist/
+.specstory/
+.cursorindexingignore
