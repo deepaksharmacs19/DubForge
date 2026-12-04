@@ -9,6 +9,11 @@ from .errors import DubForgeError, ValidationError
 from .providers.registry import get_providers
 from .services.pipeline import DubbingPipeline
 from .services.subtitles import render_srt
+from .services.subtitle_export import (
+    publish_srt,
+    save_recovery_srt,
+    retry_subtitles,
+)
 from .storage.jobs import JobStore
 from .evals.dataset import load_cases
 from .harness.runner import evaluate
@@ -33,6 +38,13 @@ def parser():
     jobs = sub.add_parser("jobs", help="List recent jobs as JSON")
     jobs.add_argument("--db", type=Path, required=True)
     jobs.add_argument("--limit", type=int, default=20)
+    retry = sub.add_parser(
+        "retry-subtitles",
+        help="Export saved subtitles without repeating dubbing",
+    )
+    retry.add_argument("recovery", type=Path)
+    retry.add_argument("--output", type=Path, required=True)
+    retry.add_argument("--overwrite", action="store_true")
     ev = sub.add_parser("eval", help="Run provider evaluation fixtures")
     ev.add_argument("--provider", choices=["demo", "google"], default="demo")
     ev.add_argument("--allow-network", action="store_true")
@@ -60,14 +72,73 @@ def main(argv=None):
             store = JobStore(args.db) if args.db else None
             config = DubConfig(args.source_lang, args.target_lang, args.segment_seconds, args.media_timeout, args.overwrite)
             result = DubbingPipeline(get_providers(args.provider), config, store).run(args.video, args.output)
+            report = {
+                "output": str(result.output),
+                "duration": result.duration,
+                "segments": len(result.captions),
+                "job_id": result.job_id,
+            }
+
             if args.subtitles:
-                with args.subtitles.open("w" if args.overwrite else "x", encoding="utf-8") as handle:
-                    handle.write(render_srt(result.captions))
-            print(json.dumps({"output": str(result.output), "duration": result.duration, "segments": len(result.captions), "job_id": result.job_id}))
+                recovery = None
+                report["video_status"] = "succeeded"
+
+                try:
+                    content = render_srt(result.captions)
+
+                    recovery = save_recovery_srt(
+                        content, result.output
+                    )
+
+                    publish_srt(
+                        content,
+                        args.subtitles,
+                        overwrite=args.overwrite,
+                    )
+
+                except (OSError, ValueError) as exc:
+                    report["subtitle_status"] = "failed"
+                    report["recovery_srt"] = (
+                        str(recovery) if recovery else None
+                    )
+
+                    print(json.dumps(report))
+                    print(
+                        f"Video saved; subtitle export failed: {exc}",
+                        file=sys.stderr,
+                    )
+
+                    return 1
+
+                report["subtitle_status"] = "succeeded"
+                report["subtitles"] = str(args.subtitles)
+
+                try:
+                    recovery.unlink()
+                except OSError:
+                    report["recovery_srt"] = str(recovery)
+
+                    logging.warning(
+                        "Could not remove recovery subtitle file"
+                    )
+
+            print(json.dumps(report))
         elif args.command == "jobs":
             if not args.db.is_file():
                 raise ValidationError("Job database does not exist")
             print(json.dumps(JobStore(args.db).recent(args.limit), indent=2))
+        elif args.command == "retry-subtitles":
+            retry_subtitles(
+                args.recovery,
+                args.output,
+                overwrite=args.overwrite,
+            )
+
+            print(json.dumps({
+                "subtitle_status": "succeeded",
+                "subtitles": str(args.output),
+            }))
+
         else:
             if not 0 <= args.min_score <= 1:
                 raise ValidationError("Minimum score must be between zero and one")
