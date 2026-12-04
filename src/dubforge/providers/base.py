@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Callable
 from dataclasses import dataclass
 
 class Transcriber(Protocol):
@@ -16,3 +16,4 @@ class Providers:
     transcriber: Transcriber
     translator: Translator
     synthesizer: Synthesizer
+    validate_languages: Callable[[str, str], None] | None = None

@@ -37,7 +37,7 @@ def test_translation_contract(monkeypatch):
         async def translate(self,text,src,dest):
             assert (text,src,dest)==('hello','en','hi')
             return SimpleNamespace(text='नमस्ते')
-    monkeypatch.setitem(sys.modules,'googletrans',SimpleNamespace(Translator=Client))
+    monkeypatch.setitem(sys.modules,'googletrans',SimpleNamespace(Translator=Client, LANGUAGES={"en": "English", "hi": "Hindi"}))
     assert GoogleTranslation().translate('hello','en-US','hi')=='नमस्ते'
     async def fail(*args,**kwargs): raise TimeoutError()
     monkeypatch.setattr(Client,'translate',fail)
@@ -51,6 +51,8 @@ def test_tts_contract(monkeypatch,tmp_path):
             from pathlib import Path
             Path(path).write_bytes(b'mocked')
     monkeypatch.setitem(sys.modules,'gtts',SimpleNamespace(gTTS=TTS))
+    monkeypatch.setitem(sys.modules, "gtts.lang",
+        SimpleNamespace(tts_langs=lambda: {"en": "English"}))
     output=tmp_path/'speech.mp3'
     GoogleTTS().synthesize('hello','en-US',output)
     assert output.read_bytes()==b'mocked'

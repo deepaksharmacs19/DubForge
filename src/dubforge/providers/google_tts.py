@@ -1,11 +1,15 @@
 from pathlib import Path
-from ..errors import ProviderError
+from ..errors import ProviderError, ValidationError
+from .languages import resolve_language
 
 class GoogleTTS:
     def synthesize(self, text: str, language: str, output: Path) -> None:
         try:
             from gtts import gTTS
-            gTTS(text=text, lang=language.split("-")[0].lower(), timeout=30).save(str(output))
+            from gtts.lang import tts_langs
+            gTTS(text=text, lang=resolve_language(language, tts_langs()), timeout=30).save(str(output))
+        except ValidationError:
+            raise
         except ImportError as exc:
             raise ProviderError("Install dubforge-toolkit[online]") from exc
         except Exception as exc:

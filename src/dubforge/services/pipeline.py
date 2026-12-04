@@ -25,6 +25,10 @@ class DubbingPipeline:
     def run(self, source: Path, output: Path) -> DubResult:
         config = self.config
         config.validate()
+        if self.providers.validate_languages is not None:
+            self.providers.validate_languages(
+                config.source_lang, config.target_lang
+            )
         validate_paths(source, output, config.overwrite)
         job = self.store.start(config.source_lang, config.target_lang) if self.store else None
         stage = "probe"
