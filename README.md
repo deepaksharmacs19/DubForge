@@ -76,3 +76,17 @@ Fixed-duration chunks can split words, no speaker diarization, lip sync or backg
 ## License and publication
 
 MIT is proposed in `LICENSE.template`. Before publishing, confirm ownership and third-party rights, replace the copyright placeholder, and rename to `LICENSE`. The template is not an assertion that the source owner has already granted a license. Repository name is provisional; check availability before release.
+
+## Silence-aware segmentation
+
+Use the optional silence-aware mode to prefer natural audio pauses
+when selecting segment boundaries.
+
+    dubforge dub input.mp4 hi --allow-network --silence-aware
+
+The detector uses a -35 dB threshold and a minimum silence duration
+of 0.25 seconds. When no suitable pause is detected, fixed-duration
+segmentation is used.
+
+This feature is heuristic and does not guarantee perfect word
+or sentence boundaries.

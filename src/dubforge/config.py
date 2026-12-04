@@ -11,6 +11,7 @@ class DubConfig:
     segment_seconds: float = 25.0
     media_timeout: float = 300.0
     overwrite: bool = False
+    silence_aware: bool = False
 
     def validate(self):
         for lang in (self.source_lang, self.target_lang):

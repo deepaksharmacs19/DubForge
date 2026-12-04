@@ -12,7 +12,8 @@ from ..media.audio import RATE, extract_segment, fit_audio, concatenate
 from ..media.video import mux_video
 from ..providers.base import Providers
 from ..storage.jobs import JobStore
-from .segments import plan_segments
+from .segments import plan_segments, plan_silence_aware
+from ..media.silence import detect_silences
 
 log = logging.getLogger(__name__)
 
@@ -39,11 +40,26 @@ class DubbingPipeline:
             info = probe(source, runner)
             if not info.has_audio or not info.has_video:
                 raise MediaError("Input must contain both video and audio")
+            if config.silence_aware:
+                update("detect_silences")
+                silences = detect_silences(
+                    source, info.duration, runner
+                )
+                segments = plan_silence_aware(
+                    info.duration,
+                    config.segment_seconds,
+                    silences,
+                )
+            else:
+                segments = plan_segments(
+                    info.duration, config.segment_seconds
+                )
+
             captions = []
             parts = []
             with TemporaryDirectory(prefix="dubforge-", dir=output.parent) as tmp:
                 work = Path(tmp)
-                for seg in plan_segments(info.duration, config.segment_seconds):
+                for seg in segments:
                     update(f"segment:{seg.index}:extract")
                     raw = work / f"raw-{seg.index}.wav"
                     fitted = work / f"fit-{seg.index}.wav"
