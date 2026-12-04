@@ -19,3 +19,12 @@ def word_error_rate(reference: str, hypothesis: str) -> float:
 
 def exact_match(reference: str, hypothesis: str) -> bool:
     return normalize(reference) == normalize(hypothesis)
+
+
+def character_error_rate(reference: str, hypothesis: str) -> float:
+    """Normalized character edit distance, excluding whitespace."""
+
+    ref = list("".join(normalize(reference).split()))
+    hyp = list("".join(normalize(hypothesis).split()))
+
+    return edit_distance(ref, hyp) / max(1, len(ref))

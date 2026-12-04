@@ -12,6 +12,9 @@ from .services.subtitles import render_srt
 from .storage.jobs import JobStore
 from .evals.dataset import load_cases
 from .harness.runner import evaluate
+from .harness.audio_evaluation import evaluate_audio
+from .media.runner import CommandRunner
+import math
 
 
 def parser():
@@ -38,6 +41,53 @@ def parser():
     ev.add_argument("--allow-network", action="store_true")
     ev.add_argument("--dataset", type=Path)
     ev.add_argument("--min-score", type=float, default=1.0)
+    audio_eval = sub.add_parser(
+        "eval-audio",
+        help="Evaluate audio intelligibility and duration drift",
+    )
+
+    audio_eval.add_argument("video", type=Path)
+
+    audio_eval.add_argument(
+        "--reference", type=Path, required=True
+    )
+
+    source = audio_eval.add_mutually_exclusive_group(
+        required=True
+    )
+
+    source.add_argument(
+        "--hypothesis", type=Path
+    )
+
+    source.add_argument(
+        "--asr", choices=["google"]
+    )
+
+    audio_eval.add_argument(
+        "--language", default="en-US"
+    )
+
+    audio_eval.add_argument(
+        "--allow-network", action="store_true"
+    )
+
+    audio_eval.add_argument(
+        "--max-wer", type=float, default=0.20
+    )
+
+    audio_eval.add_argument(
+        "--max-cer", type=float, default=0.15
+    )
+
+    audio_eval.add_argument(
+        "--max-drift-ms", type=float, default=80.0
+    )
+
+    audio_eval.add_argument(
+        "--media-timeout", type=float, default=300
+    )
+
     return root
 
 def main(argv=None):
@@ -68,6 +118,54 @@ def main(argv=None):
             if not args.db.is_file():
                 raise ValidationError("Job database does not exist")
             print(json.dumps(JobStore(args.db).recent(args.limit), indent=2))
+        elif args.command == "eval-audio":
+            if args.asr and not args.allow_network:
+                raise ValidationError(
+                    "Online ASR requires --allow-network"
+                )
+
+            if (
+                not math.isfinite(args.media_timeout)
+                or args.media_timeout <= 0
+            ):
+                raise ValidationError(
+                    "Media timeout must be positive and finite"
+                )
+
+            reference = args.reference.read_text(
+                encoding="utf-8-sig"
+            )
+
+            hypothesis = (
+                args.hypothesis.read_text(
+                    encoding="utf-8-sig"
+                )
+                if args.hypothesis else None
+            )
+
+            transcriber = (
+                get_providers("google").transcriber
+                if args.asr else None
+            )
+
+            report = evaluate_audio(
+                args.video,
+                reference,
+                hypothesis=hypothesis,
+                transcriber=transcriber,
+                language=args.language,
+                max_wer=args.max_wer,
+                max_cer=args.max_cer,
+                max_drift_ms=args.max_drift_ms,
+                runner=CommandRunner(args.media_timeout),
+            )
+
+            print(json.dumps(
+                report, ensure_ascii=True, indent=2
+            ))
+
+            return 0 if report["passed"] else 1
+
         else:
             if not 0 <= args.min_score <= 1:
                 raise ValidationError("Minimum score must be between zero and one")
@@ -76,5 +174,11 @@ def main(argv=None):
             return 0 if not report["errors"] and report["exact_match_rate"] >= args.min_score else 1
         return 0
     except (DubForgeError, OSError, sqlite3.Error, ValueError) as exc:
+        if args.command == "eval-audio":
+            print(json.dumps({
+                "passed": False,
+                "error": str(exc),
+            }))
+
         print(f"Error: {exc}", file=sys.stderr)
         return 1
