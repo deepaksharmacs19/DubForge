@@ -33,6 +33,22 @@ def parser():
     jobs = sub.add_parser("jobs", help="List recent jobs as JSON")
     jobs.add_argument("--db", type=Path, required=True)
     jobs.add_argument("--limit", type=int, default=20)
+    recovery = sub.add_parser(
+        "recover-jobs",
+        help="Inspect and reconcile interrupted jobs",
+    )
+    recovery.add_argument(
+        "--db", type=Path, required=True
+    )
+    recovery.add_argument(
+        "--older-than-seconds", type=int, default=3600
+    )
+    recovery.add_argument("--job-id")
+    recovery.add_argument("--expected-updated-at")
+    recovery.add_argument(
+        "--confirm-stopped", action="store_true",
+        help="Confirm the selected job process is stopped",
+    )
     ev = sub.add_parser("eval", help="Run provider evaluation fixtures")
     ev.add_argument("--provider", choices=["demo", "google"], default="demo")
     ev.add_argument("--allow-network", action="store_true")
@@ -68,6 +84,55 @@ def main(argv=None):
             if not args.db.is_file():
                 raise ValidationError("Job database does not exist")
             print(json.dumps(JobStore(args.db).recent(args.limit), indent=2))
+        elif args.command == "recover-jobs":
+            if not args.db.is_file():
+                raise ValidationError(
+                    "Job database does not exist"
+                )
+
+            store = JobStore(args.db)
+
+            applying = (
+                args.job_id is not None
+                or args.expected_updated_at is not None
+                or args.confirm_stopped
+            )
+
+            if applying:
+                if not (
+                    args.job_id
+                    and args.expected_updated_at
+                    and args.confirm_stopped
+                ):
+                    raise ValidationError(
+                        "Recovery requires --job-id, "
+                        "--expected-updated-at and "
+                        "--confirm-stopped"
+                    )
+
+                recovered = store.recover_job(
+                    args.job_id,
+                    args.expected_updated_at,
+                    args.older_than_seconds,
+                )
+
+                print(json.dumps({
+                    "job_id": args.job_id,
+                    "recovered": recovered,
+                }))
+
+                return 0 if recovered else 1
+
+            candidates = store.stale_jobs(
+                args.older_than_seconds
+            )
+
+            print(json.dumps({
+                "mode": "preview",
+                "total": len(candidates),
+                "candidates": candidates,
+            }, indent=2))
+
         else:
             if not 0 <= args.min_score <= 1:
                 raise ValidationError("Minimum score must be between zero and one")
