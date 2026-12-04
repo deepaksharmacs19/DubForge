@@ -76,7 +76,10 @@ class DubbingPipeline:
                 track = work / "dub.wav"
                 concatenate(parts, track)
                 rendered = work / "render.mp4"
-                mux_video(source, track, rendered, info.duration, runner)
+                mux_video(
+                    source, track, rendered, info.duration, runner,
+                    background_volume=config.background_volume,
+                )
                 # Recheck before publishing; no-overwrite uses an atomic hard link.
                 if config.overwrite:
                     os.replace(rendered, output)
