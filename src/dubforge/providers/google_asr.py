@@ -1,5 +1,6 @@
 from pathlib import Path
 from ..errors import ProviderError
+from .retries import retry_call
 
 class GoogleSpeech:
     def transcribe(self, audio: Path, language: str) -> str:
@@ -10,7 +11,9 @@ class GoogleSpeech:
             with sr.AudioFile(str(audio)) as source:
                 recording = recognizer.record(source)
             try:
-                return recognizer.recognize_google(recording, language=language)
+                return retry_call(lambda: recognizer.recognize_google(
+                    recording, language=language
+                ))
             except sr.UnknownValueError:
                 return ""  # silence or unintelligible speech
         except ImportError as exc:
