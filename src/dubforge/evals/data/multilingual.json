@@ -1,0 +1,122 @@
+[
+  {
+    "id": "greeting-hi",
+    "kind": "translation",
+    "source": "en",
+    "target": "hi",
+    "text": "How are you?",
+    "expected": "आप कैसे हैं?",
+    "alternatives": ["तुम कैसे हो?"],
+    "review_status": "pending"
+  },
+  {
+    "id": "greeting-es",
+    "kind": "translation",
+    "source": "en",
+    "target": "es",
+    "text": "How are you?",
+    "expected": "¿Cómo estás?",
+    "alternatives": ["¿Cómo está usted?"],
+    "review_status": "pending"
+  },
+  {
+    "id": "greeting-fr",
+    "kind": "translation",
+    "source": "en",
+    "target": "fr",
+    "text": "How are you?",
+    "expected": "Comment allez-vous ?",
+    "alternatives": ["Comment vas-tu ?"],
+    "review_status": "pending"
+  },
+  {
+    "id": "request-hi",
+    "kind": "translation",
+    "source": "en",
+    "target": "hi",
+    "text": "Please close the door.",
+    "expected": "कृपया दरवाजा बंद करें।",
+    "alternatives": ["कृपया दरवाज़ा बंद कर दीजिए।"],
+    "review_status": "pending"
+  },
+  {
+    "id": "request-es",
+    "kind": "translation",
+    "source": "en",
+    "target": "es",
+    "text": "Please close the door.",
+    "expected": "Por favor, cierra la puerta.",
+    "alternatives": ["Por favor, cierre la puerta."],
+    "review_status": "pending"
+  },
+  {
+    "id": "request-fr",
+    "kind": "translation",
+    "source": "en",
+    "target": "fr",
+    "text": "Please close the door.",
+    "expected": "Veuillez fermer la porte.",
+    "alternatives": ["Fermez la porte, s'il vous plaît."],
+    "review_status": "pending"
+  },
+  {
+    "id": "time-hi",
+    "kind": "translation",
+    "source": "en",
+    "target": "hi",
+    "text": "The meeting starts at nine.",
+    "expected": "बैठक नौ बजे शुरू होती है।",
+    "alternatives": ["मीटिंग नौ बजे शुरू होती है।"],
+    "review_status": "pending"
+  },
+  {
+    "id": "time-es",
+    "kind": "translation",
+    "source": "en",
+    "target": "es",
+    "text": "The meeting starts at nine.",
+    "expected": "La reunión empieza a las nueve.",
+    "alternatives": ["La reunión comienza a las nueve."],
+    "review_status": "pending"
+  },
+  {
+    "id": "time-fr",
+    "kind": "translation",
+    "source": "en",
+    "target": "fr",
+    "text": "The meeting starts at nine.",
+    "expected": "La réunion commence à neuf heures.",
+    "alternatives": ["La réunion débute à neuf heures."],
+    "review_status": "pending"
+  },
+  {
+    "id": "negation-hi",
+    "kind": "translation",
+    "source": "en",
+    "target": "hi",
+    "text": "I do not understand.",
+    "expected": "मुझे समझ नहीं आ रहा है।",
+    "alternatives": ["मैं नहीं समझ पा रहा हूँ।", "मैं नहीं समझ पा रही हूँ।"],
+    "review_status": "pending"
+  },
+  {
+    "id": "negation-es",
+    "kind": "translation",
+    "source": "en",
+    "target": "es",
+    "text": "I do not understand.",
+    "expected": "No entiendo.",
+    "alternatives": ["No comprendo."],
+    "review_status": "pending"
+  },
+  {
+    "id": "negation-fr",
+    "kind": "translation",
+    "source": "en",
+    "target": "fr",
+    "text": "I do not understand.",
+    "expected": "Je ne comprends pas.",
+    "alternatives": [],
+    "review_status": "pending"
+  }
+]
