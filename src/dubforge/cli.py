@@ -1,4 +1,5 @@
 import argparse
+from dataclasses import replace
 import json
 import logging
 import sqlite3
@@ -7,6 +8,7 @@ from pathlib import Path
 from .config import DubConfig
 from .errors import DubForgeError, ValidationError
 from .providers.registry import get_providers
+from .providers.whisper_asr import WhisperSpeech
 from .services.pipeline import DubbingPipeline
 from .services.subtitles import render_srt
 from .storage.jobs import JobStore
@@ -30,6 +32,10 @@ def parser():
     dub.add_argument("--db", type=Path, help="Optional SQLite job history")
     dub.add_argument("--subtitles", type=Path, help="Write translated SRT sidecar")
     dub.add_argument("--overwrite", action="store_true")
+    dub.add_argument(
+        "--whisper-model", type=Path,
+        help="Use a local Whisper model directory for ASR"
+    )
     jobs = sub.add_parser("jobs", help="List recent jobs as JSON")
     jobs.add_argument("--db", type=Path, required=True)
     jobs.add_argument("--limit", type=int, default=20)
@@ -57,9 +63,22 @@ def main(argv=None):
                     raise ValidationError("Subtitle file exists; use --overwrite")
             if args.provider == "demo":
                 print("DEMO: canned text and generated tone, not real dubbing", file=sys.stderr)
+            if args.whisper_model and args.provider != "google":
+                raise ValidationError(
+                    "--whisper-model requires the google provider bundle"
+                )
+
+            providers = get_providers(args.provider)
+
+            if args.whisper_model:
+                providers = replace(
+                    providers,
+                    transcriber=WhisperSpeech(args.whisper_model),
+                )
+
             store = JobStore(args.db) if args.db else None
             config = DubConfig(args.source_lang, args.target_lang, args.segment_seconds, args.media_timeout, args.overwrite)
-            result = DubbingPipeline(get_providers(args.provider), config, store).run(args.video, args.output)
+            result = DubbingPipeline(providers, config, store).run(args.video, args.output)
             if args.subtitles:
                 with args.subtitles.open("w" if args.overwrite else "x", encoding="utf-8") as handle:
                     handle.write(render_srt(result.captions))
